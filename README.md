@@ -20,7 +20,7 @@ A news article aggregator (the UI is branded **Balance**) that collects articles
 - **Database**: MongoDB with Mongoose ODM
 - **View Engine**: Handlebars
 - **Data sources**: Guardian API (Axios), Cheerio and Axios scraping for BBC and Free Republic
-- **Testing**: Jest, Supertest
+- **Testing**: Jest and Supertest (unit and route tests), Playwright (end-to-end, `npm run test:e2e`; see `docs/e2e-test-plan.md`)
 - **Code Quality**: ESLint, Prettier, Husky pre-commit hooks
 - **Logging**: Winston structured logging
 - **Security**: Helmet, express-validator, express-rate-limit
