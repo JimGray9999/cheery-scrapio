@@ -1,6 +1,6 @@
 # Balance redesign plan
 
-Status: planned, not yet implemented. Nine small tasks in five phases, written for the Band team
+Status: in progress. T0.1 (tokens) is in review as PR #24. Nine small tasks in five phases, written for the Band team
 (Express Lead briefs, Express Author builds, Express Reviewer reviews). Visual mockups, tokens and
 the same briefs live in the published design page (shared separately).
 
@@ -10,6 +10,10 @@ the same briefs live in the published design page (shared separately).
 - The theme **follows the system** by default, with a visible System / Light / Dark toggle.
 - Cards render from **server HTML fragments**; one template, no duplicated client markup.
 - A **Center** nav item and a `/center` route are added alongside All, Left and Right.
+- The **theme toggle moves into T1.1** with the new top bar, so the bar is built once. T4.1 keeps
+  motion and the accessibility audit.
+- **PR #21 (`SCRAPE_SECRET`) lands before T1.1.** It wraps the Refresh form in
+  `{{#unless scrapeProtected}}`, which T1.1 must keep.
 
 ## Direction
 
@@ -57,6 +61,22 @@ Radius 8 / 12 / 14-18 / 999. Motion 150-200ms ease-out, disabled under `prefers-
   scripts. Google Fonts are already allowed.
 - Do T0.2 before restyling cards, otherwise the card markup has to be changed in two places.
 - Rename a selector from the contract below only in the same commit that updates the tests using it.
+- End-to-end tests: `npm run test:e2e` and `npm run test:e2e:typecheck` must pass. The suite starts
+  its own MongoDB (`mongodb-memory-server` downloads `mongod` on first use), or set
+  `E2E_MONGODB_URI` to a database whose name contains `e2e`. See `docs/e2e-test-plan.md`.
+- Contracts for T0.2, T1.1, T1.2 and T3.2 already exist as skipped tests in
+  `e2e/tests/redesign.spec.ts`. Remove the matching `.fixme` in the same commit that builds the
+  feature, and put the Jira keys in the commit message.
+- CSP also blocks `style=""` attributes (`style-src` has no `unsafe-inline`). Use CSS classes, or SVG
+  attributes where a value must be dynamic.
+
+## Sequence
+
+1. Merge PR #24 (T0.1) after a visual check of the real fonts.
+2. T0.2, one card template. Riskiest and it unblocks all card work, so it goes alone.
+3. Merge PR #21 (`SCRAPE_SECRET`), so the masthead rewrite keeps its `scrapeProtected` wrapper.
+4. T1.1, then T1.2.
+5. Phase 2 onwards as written below.
 
 ## Selector contract
 
@@ -92,51 +112,69 @@ Done when:
 
 #### T0.2 One card template (Medium)
 
-Remove the duplicated card and dialog markup so later phases change it once.
+Remove the duplicated card and dialog markup so later phases change it once. Jira BAL-7, BAL-37.
 
 ```text
-Task T0.2 — single source of truth for article cards.
-Today the card + note dialog + tag dialog markup lives in views/partials/articleCard.handlebars and again in buildCard() in public/js/app.js (used by Load more and search). Make the server partial the only template: add GET /fragments/cards?filter=left|center|right&before=<_id> and GET /fragments/search?q=&filter= that render the partial and return HTML; the client inserts the returned HTML for Load more and search results. Keep /api/articles and /api/search JSON endpoints and their tests. Delete buildCard(). Preserve the Selector contract table in docs/redesign-plan.md so existing tests keep passing, or update those tests in the same commit.
+Task T0.2 — one card template, rendered by the server (Jira BAL-7, BAL-37).
+Today the card, note dialog and tag dialog markup lives in views/partials/articleCard.handlebars and again in buildCard() in public/js/app.js (used by Load more and search). Make the partial the only template.
+Add GET /fragments/cards?filter=left|center|right&before=<_id> (same cursor rules as /api/articles) and GET /fragments/search?q=&filter=all|left|center|right (same validation as /api/search: 400 for q shorter than 2 characters or an unknown filter). Both render the partial and return text/html. Return the next cursor in an X-Next-Cursor response header (empty when there are no more) so Load more keeps working. Use .lean() as the page routes do.
+The client inserts the returned HTML for Load more and search results and reads the cursor from the header. Keep the /api/articles and /api/search JSON endpoints and their tests. Delete buildCard() and anything it leaves unused. Keep the feedStash and unique-id behaviour while search results are shown.
 Done when:
-- buildCard() no longer exists; there is exactly one card template
-- Load more and search render identical cards to the initial page (same classes, ids, data attributes)
-- new route tests cover both fragment endpoints (valid, invalid filter -> 400, DB error -> 500)
-- client tests in __tests__/client still pass or are updated alongside
-- feedStash/duplicate-id behaviour while searching is unchanged
-- lint, prettier --check ., test:coverage pass
+- buildCard() no longer exists; one template serves the page, Load more and search (same classes, ids and data attributes)
+- /fragments/cards and /fragments/search have route tests: valid request, invalid filter -> 400, short q -> 400, DB error -> 500, X-Next-Cursor present and empty when appropriate
+- the .fixme is removed from "T0.2 /fragments/cards rejects an invalid filter" in e2e/tests/redesign.spec.ts and it passes
+- npm run test:e2e passes; the existing pagination, search and tags specs pass unchanged, or are updated in the same commit if a selector in the contract changed
+- __tests__/client tests are updated or replaced in the same commit
+- no style attributes introduced (CSP)
+- lint, prettier --check ., test:coverage and test:e2e:typecheck pass
+- commit message mentions BAL-7
 ```
 
 ### Phase 1: App shell
 
 Top bar, command search, a real Center view, and the balance meter.
 
-#### T1.1 Top bar, nav and refresh status (Medium)
+#### T1.1 Top bar, nav, Center route and theme toggle (Medium)
 
-Sticky glass bar with wordmark, segmented nav (All / Left / Center / Right), search, Refresh with last-updated.
+Sticky top bar with segmented nav, a real Center view, last-updated, and the System / Light / Dark control. Jira BAL-8, BAL-39.
 
 ```text
-Task T1.1 — new masthead per the Balance Redesign design page, §02 (mockups).
-Replace the masthead in views/layouts/main.handlebars with a sticky top bar: wordmark with three lean dots, a segmented nav (All, Left, Center, Right), the existing search input (#search-input) styled as a pill with a "/" hint, and the Refresh form with a "Updated N ago" label. Add a GET /center route and getCenterArticles controller mirroring /left and /right (include tests). Last-updated comes from the newest Article createdAt (single findOne sorted by createdAt desc) passed to the layout; show nothing if there are no articles. "/" focuses the search box unless the user is typing in an input.
+Task T1.1 — new masthead, Center route, last-updated, theme toggle (Jira BAL-8, BAL-39).
+Prerequisite: PR #21 (SCRAPE_SECRET) is merged, so the Refresh form in views/layouts/main.handlebars is wrapped in {{#unless scrapeProtected}}. Keep that wrapper. If #21 is not merged yet, stop and tell Claude.
+Replace the masthead with a sticky top bar per the Balance Redesign design page, §02 (mockups): wordmark with three lean dots; segmented nav All, Left, Center, Right with aria-current="page" on the current route; the existing search input (#search-input) as a pill with a "/" hint; the Refresh form (hidden when scrapeProtected) with an "Updated N ago" label; and a System / Light / Dark control. Use tokens from public/css/tokens.css only; no colour literals.
+Routes: add GET /center and getCenterArticles mirroring /left and /right.
+Last updated: newest Article createdAt via one findOne sorted by createdAt descending, passed to the layout; show nothing when there are no articles.
+Theme control: Light and Dark set data-theme on the root element, System removes it. Persist the choice in localStorage inside try/catch; the page must render correctly with storage blocked. While System is selected the page follows OS changes through the existing media query. Avoid a flash of the wrong theme by applying the stored choice from an external script in the head (CSP: no inline scripts).
+"/" focuses #search-input unless the user is typing in an input or textarea; Escape still clears the search.
 Done when:
-- /center renders only center articles; nav marks the current route with aria-current="page"
-- "/" focuses #search-input, Escape still clears search
-- last-updated renders relative time with the full timestamp in a title attribute
-- bar stays sticky and does not overlap content; works at 360px with no horizontal scroll
-- route tests for /center added; lint, prettier --check ., test:coverage pass
+- /center renders only center articles; the nav marks the current route with aria-current="page"
+- the .fixme is removed from "T1.1 /center renders only center articles" and it passes
+- "/" focuses the search box and Escape clears the search
+- last-updated shows relative time with the full timestamp in a title attribute
+- the theme control works in all three modes, survives a reload, and works with storage blocked; no inline script or style attribute
+- the bar stays sticky without overlapping content; no horizontal scroll at 360px; every control is keyboard operable with a visible focus ring
+- the four theme states still hold: OS light, OS dark, OS dark with data-theme="light", OS light with data-theme="dark"
+- route tests for /center are added; existing e2e specs pass, or are updated in the same commit if a selector changed
+- lint, prettier --check ., test:coverage, test:e2e and test:e2e:typecheck pass
+- commit message mentions BAL-8
 ```
 
 #### T1.2 Balance meter (Small)
 
-Spectrum bar showing the Left / Center / Right split, with a text equivalent.
+Spectrum bar showing the Left / Center / Right split, with a text equivalent. Jira BAL-9, BAL-34.
 
 ```text
-Task T1.2 — balance meter.
-Add GET /api/balance returning { left, center, right, total } using one aggregation over Article (left:true -> left, right:true -> right, otherwise center). Render the meter under the top bar per the Balance Redesign design page, §02 (mockups): a three-segment track sized by count, a caption "Today's balance — N stories", and the counts as text. Refresh the meter after a scrape redirect (server renders it, no client polling).
+Task T1.2 — balance meter (Jira BAL-9, BAL-34).
+Add GET /api/balance returning { left, center, right, total } from one aggregation over Article (left:true counts as left, right:true as right, anything else as center). An empty collection returns zeros.
+Render the meter under the top bar per the Balance Redesign design page, §02 (mockups): a three-segment track sized by count, the caption "Today's balance — N stories", and the counts as text. The server renders it into the page by passing the counts to the template; no client polling. Hide the meter when total is 0. CSP forbids style attributes, so draw the track as inline SVG rects with the widths as attributes.
 Done when:
-- /api/balance has route tests (counts, empty collection returns zeros and total 0, DB error -> 500)
-- meter segments are proportional and hidden when total is 0
-- meter has a visible text equivalent; colour is never the only signal
-- lint, prettier --check ., test:coverage pass
+- /api/balance has route tests: counts, empty collection returns zeros with total 0, DB error -> 500
+- the .fixme is removed from "T1.2 /api/balance returns counts per lane and zeros when empty" and it passes
+- segments are proportional to the counts and the meter is hidden when total is 0
+- the meter has a visible text equivalent and role="img" with an aria-label; colour is never the only signal
+- no style attributes (CSP); uses lean tokens (--left, --center, --right) for fills
+- lint, prettier --check ., test:coverage, test:e2e and test:e2e:typecheck pass
+- commit message mentions BAL-9
 ```
 
 ### Phase 2: Lanes and cards
@@ -154,6 +192,7 @@ Done when:
 - cards and lanes match the design page mockups in both themes at 1280 and 360px (attach Chromium screenshots)
 - icon buttons have aria-labels and a visible :focus-visible ring
 - relative time helper has a unit test
+- the undefined --accent-muted in style.css is replaced with --accent-soft
 - prefers-reduced-motion disables the shimmer
 - lint, prettier --check ., test:coverage pass
 ```
@@ -200,6 +239,7 @@ Task T3.2 — tag filter.
 Add GET /api/tags/counts returning [{ tag, count }] sorted by count desc then name (aggregation with $unwind on tags). Add an optional tag query param to /api/articles, /api/search and the page routes. Render a chip row under the balance meter ("all" plus top tags with counts); selecting a chip filters all lanes and stores the choice in the URL hash (#tag=politics).
 Done when:
 - aggregation and tag-filtered queries have route tests including an unknown tag (empty result, 200)
+- the .fixme is removed from "T3.2 /api/tags/counts sorts by count desc, then name" (BAL-13, BAL-51) and it passes
 - selecting a chip filters lanes without a full reload; hash restores the filter on load
 - chips are real buttons with aria-pressed
 - lint, prettier --check ., test:coverage pass
@@ -209,22 +249,24 @@ Done when:
 
 Theme toggle, motion and an accessibility pass.
 
-#### T4.1 Theme toggle, motion, a11y audit (Small)
+#### T4.1 Motion and accessibility audit (Small)
 
-System / Light / Dark switch, tuned transitions, and an audit with fixes.
+Tuned transitions and an audit with fixes. The theme control was built in T1.1.
 
 ```text
 Task T4.1 — polish.
-Add a System / Light / Dark control to the top bar (default System; while System is selected it must follow OS theme changes live) that sets data-theme on the root element and persists the choice in localStorage inside try/catch (page must render correctly if storage is unavailable). Tune hover/drawer/tab transitions to 150-200ms and respect prefers-reduced-motion. Run an accessibility audit with Chromium (keyboard-only pass plus contrast check of all token pairs in both themes) and fix what it finds.
+Tune hover, drawer and tab transitions to 150-200ms and respect prefers-reduced-motion. Run an accessibility audit with Chromium (keyboard-only pass plus a contrast check of all token pairs in both themes) and fix what it finds.
 Done when:
 - all text/background token pairs meet WCAG AA in both themes (list the ratios in the commit message)
 - every control is keyboard-operable with a visible focus ring; no keyboard traps
-- toggle works with storage blocked
-- lint, prettier --check ., test:coverage pass
+- animations and the skeleton shimmer are disabled under prefers-reduced-motion
+- lint, prettier --check ., test:coverage, test:e2e and test:e2e:typecheck pass
 ```
 
 ## Risks
 
+- T1.1 rewrites the masthead that PR #21 edits; merge #21 first and keep `scrapeProtected`.
+- The e2e suite pins today's selectors on purpose; a rename breaks it loudly and must be updated in the same commit.
 - Restyling before T0.2 means editing two card templates.
 - The Free Republic and BBC scrapers are brittle: layout must tolerate missing times and short titles.
 - The jsdom client tests run in CI and on the Band machines, not in Claude's cloud session.
