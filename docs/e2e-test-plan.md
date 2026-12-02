@@ -64,14 +64,6 @@ On a machine without browsers, run `npx playwright install chromium` once. The f
 downloads `mongod`; to skip that, start the compose MongoDB and set
 `E2E_MONGODB_URI=mongodb://admin:<password>@localhost:27017/cheery-scrapio-e2e?authSource=admin`.
 
-## Known failure
-
-`no inline style attributes on rendered cards` is marked `test.fail`. The CSP has no
-`'unsafe-inline'` for styles, so the browser drops three `style="..."` attributes (one in
-`views/partials/articleCard.handlebars`, two in `public/js/app.js`) and logs a console error. When
-they move into `style.css`, that test starts passing, Playwright reports it, and the `test.fail`
-line and the console filter in `csp.spec.ts` should be deleted.
-
 ## Redesign contracts (skipped until built)
 
 Each skipped test in `redesign.spec.ts` becomes live by deleting `.fixme` when its task lands.
