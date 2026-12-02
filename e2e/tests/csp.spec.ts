@@ -50,8 +50,6 @@ test.describe('Content Security Policy and console hygiene', { tag: '@regression
       const problems: string[] = [];
       page.on('console', msg => {
         if (msg.type() !== 'error') return;
-        // Known bug, tracked by the "no inline style attributes" test below.
-        if (msg.text().startsWith('Applying inline style violates')) return;
         problems.push(`console: ${msg.text()}`);
       });
       page.on('pageerror', err => problems.push(`pageerror: ${err.message}`));
@@ -68,15 +66,11 @@ test.describe('Content Security Policy and console hygiene', { tag: '@regression
   }
 
   // The policy has no 'unsafe-inline' for styles, so the browser drops every style="..."
-  // attribute and logs a CSP error. Today three exist: the tag dialog actions in
-  // views/partials/articleCard.handlebars, and buildCard() and renderTagCurrent() in
-  // public/js/app.js. Expected to fail until they move into style.css; when it starts
-  // passing, Playwright reports it, and the `test.fail` line and the filter above go.
+  // attribute and logs a CSP error. Cards must use CSS classes instead.
   test(
     'no inline style attributes on rendered cards',
     { annotation: { type: 'jira', description: 'BAL-58' } },
     async ({ page, db }) => {
-      test.fail(true, 'Known bug: inline style attributes are blocked by the CSP');
       await db.seed([{ lane: 'left', title: 'Left story' }]);
 
       await page.goto('/all');
